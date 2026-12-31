@@ -155,6 +155,7 @@ The test opens a WebView2 debugging port while it runs. From an elevated termina
 
 1. Raise the version in `pyproject.toml` and `src/notcensorship/__init__.py`, and add a [CHANGELOG.md](CHANGELOG.md) entry.
 2. Push, wait for CI, then `gh release create vX.Y.Z`. The release workflow attaches the installer and the wheel, with build provenance.
+3. If a release has no files, check the run: after a runner shortage, `gh run rerun <run-id> --failed` finishes it.
 
 ### Contribution rules
 
