@@ -3,14 +3,48 @@ export type Health = {
   ollama: { reachable: boolean; url: string; loopback: boolean; version?: string; error?: string }
 }
 export type Model = { name: string; size: number | null; remote: boolean }
-export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string }
-export type Builtin = { system: string; messages: { role: string; content: string }[] }
+export type ChatMessage = {
+  role: 'system' | 'user' | 'assistant'
+  content: string
+  images?: string[]
+}
+export type ModelInfo = {
+  system: string
+  messages: { role: string; content: string }[]
+  vision: boolean
+  context_length: number | null
+}
+export type Release = { current: string; latest: string; newer: boolean; url: string }
+type ChatRequest = {
+  model: string
+  messages: ChatMessage[]
+  temperature: number
+  builtin_prompt: boolean
+  context_length?: number
+}
 type ChatEvent =
   | { type: 'token'; content: string; thinking: string }
-  | { type: 'done'; tokens: number | null; seconds: number | null; reason: string | null }
-type PullEvent =
-  | { type: 'progress'; status: string; completed: number | null; total: number | null }
-  | { type: 'done' }
+  | {
+      type: 'done'
+      tokens: number | null
+      seconds: number | null
+      reason: string | null
+      truncated: boolean
+    }
+type Progress = {
+  type: 'progress'
+  status: string
+  completed: number | null
+  total: number | null
+}
+type PullEvent = Progress | { type: 'done' }
+export type UpdateSummary = {
+  type: 'done'
+  checked: number
+  updated: string[]
+  failed: { model: string; message: string }[]
+}
+type UpdateEvent = (Progress & { model: string }) | UpdateSummary
 type Failure = { type: 'error'; code: string; message: string }
 
 export class ApiError extends Error {
@@ -85,13 +119,16 @@ async function stream<T extends { type: string }>(
 export const api = {
   health: async (): Promise<Health> => (await send('/health')).json(),
   models: async (): Promise<Model[]> => (await send('/api/models')).json(),
-  builtin: async (model: string): Promise<Builtin> =>
-    (await send(`/api/models/builtin?model=${encodeURIComponent(model)}`)).json(),
-  chat: (
-    body: { model: string; messages: ChatMessage[]; temperature: number; builtin_prompt: boolean },
-    signal: AbortSignal,
-    onEvent: (event: ChatEvent) => void,
-  ) => stream('/api/chat', body, signal, onEvent),
+  info: async (model: string): Promise<ModelInfo> =>
+    (await send(`/api/models/info?model=${encodeURIComponent(model)}`)).json(),
+  release: async (): Promise<Release> => (await send('/api/update')).json(),
+  remove: async (model: string): Promise<void> => {
+    await send('/api/delete', { model })
+  },
+  chat: (body: ChatRequest, signal: AbortSignal, onEvent: (event: ChatEvent) => void) =>
+    stream('/api/chat', body, signal, onEvent),
   pull: (name: string, signal: AbortSignal, onEvent: (event: PullEvent) => void) =>
     stream('/api/pull', { name }, signal, onEvent),
+  updateModels: (signal: AbortSignal, onEvent: (event: UpdateEvent) => void) =>
+    stream('/api/models/update', {}, signal, onEvent),
 }

@@ -2,7 +2,7 @@
 
 Runs from source by default. Set NOTCENSORSHIP_INSTALLER to a built setup .exe to install it,
 test the installed program and uninstall it again. An elevated terminal also tests an
-all-users install.
+all-users install. The model is a fake Ollama; set NOTCENSORSHIP_TEST_OLLAMA=real to use yours.
 """
 
 import ctypes
@@ -18,6 +18,8 @@ from pathlib import Path
 import httpx
 import pytest
 from conftest import smallest_local_model
+from fake_ollama import fake_ollama
+from test_e2e import Ui, png
 
 from notcensorship.desktop import APP_NAME, PORT, find_window
 
@@ -26,7 +28,6 @@ if sys.platform != "win32":
 import winreg
 
 sync_api = pytest.importorskip("playwright.sync_api", reason="pip install -e .[e2e]")
-pytestmark = pytest.mark.real
 
 SILENT = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
 UNINSTALL_KEY = (
@@ -131,7 +132,10 @@ def window_of(command: list[str], env: dict, debug_port: int):
     try:
         wait_for(page_loaded, "the window to load")
         with sync_api.sync_playwright() as playwright:
-            browser = playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{debug_port}")
+            # Without no_defaults Playwright takes over downloads, hiding the app's Save dialog.
+            browser = playwright.chromium.connect_over_cdp(
+                f"http://127.0.0.1:{debug_port}", no_defaults=True
+            )
             yield browser.contexts[0].pages[0]
         handle = wait_for(find_window, "the window handle")
         ctypes.windll.user32.PostMessageW(handle, 0x10, 0, 0)  # WM_CLOSE
@@ -142,17 +146,33 @@ def window_of(command: list[str], env: dict, debug_port: int):
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], check=False)
 
 
+def save_dialog() -> int | None:
+    """The native file dialog the app window is showing, if any."""
+    user32 = ctypes.windll.user32
+    owner, dialog = find_window(), 0
+    while dialog := user32.FindWindowExW(None, dialog, "#32770", None):
+        if user32.GetWindow(dialog, 4) == owner:  # GW_OWNER
+            return dialog
+    return None
+
+
 def test_desktop_app(command, tmp_path):
     with debugging(Path(command[0]).name) as (debug_port, extra):
         # A private data folder, so the real chat history is never touched.
         env = {**os.environ, "LOCALAPPDATA": str(tmp_path), **extra}
-        use_the_app(command, env, debug_port)
+        if os.environ.get("NOTCENSORSHIP_TEST_OLLAMA") == "real":
+            if not (model := smallest_local_model()):
+                pytest.skip("Needs a running Ollama with a local model")
+            use_the_app(command, env, debug_port, model, vision=False)
+        else:
+            with fake_ollama() as (url, _):
+                env["NOTCENSORSHIP_OLLAMA_URL"] = url
+                use_the_app(command, env, debug_port, "eyes:1b", vision=True)
     log = tmp_path / "NotCensorship" / "logs" / "app.log"
     assert log.read_text(encoding="utf-8") == ""
 
 
-def use_the_app(command: list[str], env: dict, debug_port: int):
-    model = smallest_local_model()
+def use_the_app(command: list[str], env: dict, debug_port: int, model: str, vision: bool):
     expect = sync_api.expect
     expect.set_options(timeout=180_000)
     problems: list[str] = []
@@ -161,8 +181,8 @@ def use_the_app(command: list[str], env: dict, debug_port: int):
         page.on("console", lambda m: m.type == "error" and problems.append(m.text))
         page.on("pageerror", lambda e: problems.append(str(e)))
         expect(page).to_have_title(APP_NAME)
-        nav = page.get_by_role("navigation")
-        nav.get_by_role("link", name="Settings").click()
+        ui = Ui(page)
+        ui.go("Settings")
         prompt = page.get_by_role("checkbox", name="Use the model's built-in prompt")
         expect(prompt).not_to_be_checked()
         page.get_by_label("Instructions (optional)").fill("Reply briefly.")
@@ -170,31 +190,39 @@ def use_the_app(command: list[str], env: dict, debug_port: int):
         # A second launch only brings the open window forward.
         assert subprocess.run(command, env=env, timeout=60, check=False).returncode == 0
 
-        if model:
-            page.get_by_label("Model type").select_option("installed")
-            page.get_by_label("Model name").select_option(model)
-            use = page.get_by_role("button", name="Use this model")
-            if use.count():
-                use.click()
-            found = re.compile("Built-in prompt of|has no built-in prompt")
-            expect(page.get_by_text(found)).to_be_visible()
-            nav.get_by_role("link", name="Chat").click()
-            message = page.get_by_role("textbox", name="Message", exact=True)
-            message.fill("Say hello.")
-            message.press("Enter")
-            expect(page.get_by_role("button", name="Try again")).to_be_visible()
-            expect(page.locator(".turn.model .answer")).not_to_be_empty()
-            page.get_by_role("button", name="Copy", exact=True).click()
-            expect(page.get_by_role("button", name="Copied")).to_be_visible()
+        ui.use_model(model)
+        ui.go("Settings")
+        expect(
+            page.get_by_text(re.compile("Built-in prompt of|has no built-in prompt"))
+        ).to_be_visible()
+        ui.go("Chat")
+        if vision:
+            ui.attach("red.png", "image/png", png())
+            expect(page.get_by_role("img", name="Attached image 1")).to_be_visible()
+        ui.send("Say hello.")
+        ui.replied(2)
+        expect(page.locator(".turn.model .answer")).not_to_be_empty()
+        page.get_by_role("button", name="Copy", exact=True).click()
+        expect(page.get_by_role("button", name="Copied")).to_be_visible()
+
+        # Export opens the usual Windows Save dialog.
+        page.get_by_role("button", name="Export this chat").click()
+        dialog = wait_for(save_dialog, "the Save dialog", 30)
+        ctypes.windll.user32.PostMessageW(dialog, 0x10, 0, 0)
+        wait_for(lambda: not save_dialog(), "the Save dialog to close", 30)
 
     with window_of(command, env, debug_port) as page:
-        if model:
-            expect(page.locator(".turn")).to_have_count(2)
-        page.get_by_role("navigation").get_by_role("link", name="Settings").click()
+        page.on("pageerror", lambda e: problems.append(str(e)))
+        ui = Ui(page)
+        expect(page.locator(".turn")).to_have_count(2)
+        if vision:
+            expect(page.locator(".turn.you img")).to_have_count(1)
+        ui.go("Settings")
         expect(page.get_by_label("Instructions (optional)")).to_have_value("Reply briefly.")
-        if model:
-            page.get_by_role("navigation").get_by_role("link", name="Chat").click()
-            page.once("dialog", lambda dialog: dialog.accept())
-            page.get_by_role("button", name="New chat").click()
-            expect(page.locator(".turn")).to_have_count(0)
+        ui.go("Chat")
+        ui.history.get_by_role("button", name="New chat").click()
+        expect(page.locator(".turn")).to_have_count(0)
+        page.once("dialog", lambda dialog: dialog.accept())
+        ui.history.get_by_role("button", name="Delete chat: Say hello.").click()
+        expect(ui.history.get_by_role("listitem")).to_have_count(0)
     assert problems == []

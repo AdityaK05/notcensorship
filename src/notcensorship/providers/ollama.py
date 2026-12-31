@@ -1,14 +1,24 @@
 import json
+import re
 from collections.abc import AsyncIterator
 
 import httpx
 
 from ..config import is_loopback, ollama_url
-from .errors import MalformedReply, ModelMissing, ProviderError, ProviderTimeout, Unreachable
+from .errors import (
+    ContextTooSmall,
+    MalformedReply,
+    ModelMissing,
+    ProviderError,
+    ProviderTimeout,
+    Unreachable,
+)
 
 # Loading a large model on a slow machine can take minutes before the first byte.
 STREAM_TIMEOUT = httpx.Timeout(600, connect=5)
 MISSING = "That model is not installed. Download it in Settings."
+TOO_LONG = "This is more than the model can read at once. Raise Context length in Settings."
+CONTEXT_ERROR = re.compile(r"exceed\w*\b.*\bcontext|context.*\bexceed", re.IGNORECASE)
 
 
 def is_remote(model: dict) -> bool:
@@ -61,6 +71,14 @@ class OllamaProvider:
     async def show(self, model: str) -> dict:
         return await self._json("POST", "/api/show", json={"model": model})
 
+    async def delete(self, model: str) -> None:
+        response = await self._send("DELETE", "/api/delete", json={"model": model}, timeout=60)
+        await response.aclose()
+        if response.status_code == 404:
+            raise ModelMissing("That model is not installed")
+        if response.status_code != 200:
+            raise ProviderError(f"Ollama returned HTTP {response.status_code}")
+
     async def models(self) -> list[dict]:
         found = (await self._json("GET", "/api/tags")).get("models")
         if not isinstance(found, list) or not all(
@@ -83,6 +101,8 @@ class OllamaProvider:
             await response.aclose()
         if response.status_code == 404 and path == "/api/chat":
             raise ModelMissing(MISSING)
+        if path == "/api/chat" and CONTEXT_ERROR.search(detail):
+            raise ContextTooSmall(TOO_LONG)
         raise ProviderError(f"Ollama: {detail}")
 
 

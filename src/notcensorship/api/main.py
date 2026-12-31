@@ -8,9 +8,10 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
 from .. import __version__
-from ..providers.errors import ModelMissing, ProviderError
+from ..providers.errors import ContextTooSmall, ModelMissing, ProviderError
 from ..providers.ollama import OllamaProvider
-from .routes import router
+from ..providers.releases import Releases
+from . import chat, models, system
 from .security import HEADERS, RateLimit, SecurityMiddleware, TooMany, error_response
 
 
@@ -18,14 +19,20 @@ def static_dir() -> Path:
     return Path(__file__).resolve().parents[1] / "static"
 
 
-def create_app(provider: OllamaProvider | None = None, static: Path | None = None) -> FastAPI:
+def create_app(
+    provider: OllamaProvider | None = None,
+    static: Path | None = None,
+    releases: Releases | None = None,
+) -> FastAPI:
     provider = provider or OllamaProvider()
     static = static or static_dir()
+    releases = releases or Releases()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         yield
         await provider.close()
+        await releases.close()
 
     app = FastAPI(
         title="!Censorship",
@@ -35,6 +42,7 @@ def create_app(provider: OllamaProvider | None = None, static: Path | None = Non
         lifespan=lifespan,
     )
     app.state.provider = provider
+    app.state.releases = releases
     app.state.chat_limit = RateLimit()
     app.state.pull_limit = RateLimit()
     app.add_middleware(SecurityMiddleware)
@@ -47,7 +55,8 @@ def create_app(provider: OllamaProvider | None = None, static: Path | None = Non
 
     @app.exception_handler(ProviderError)
     def provider_error(_, exc: ProviderError):
-        return error_response(400 if isinstance(exc, ModelMissing) else 503, exc.code, str(exc))
+        status = 400 if isinstance(exc, ModelMissing | ContextTooSmall) else 503
+        return error_response(status, exc.code, str(exc))
 
     @app.exception_handler(RequestValidationError)
     def invalid_request(_, exc: RequestValidationError):
@@ -71,7 +80,8 @@ def create_app(provider: OllamaProvider | None = None, static: Path | None = Non
         response.headers.update({**HEADERS, "Cache-Control": "no-store"})
         return response
 
-    app.include_router(router)
+    for router in (system.router, chat.router, models.router):
+        app.include_router(router)
 
     if (static / "index.html").is_file():
         # The Windows registry can map .js to text/plain, which nosniff would block.

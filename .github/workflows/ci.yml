@@ -84,7 +84,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.11'
+          python-version: '3.14'
       - run: choco install innosetup --no-progress -y
       - run: ./installer/build.ps1
       - name: Audit the bundled Python packages
@@ -93,13 +93,13 @@ jobs:
           build\venv\Scripts\python -m pip freeze --exclude notcensorship > build\runtime.txt
           pip-audit -r build\runtime.txt
       - run: python -m pip install -e ".[dev,e2e]"
-      - name: Install, drive and uninstall the app
+      - name: Use every feature, then install, drive and uninstall the app
         run: |
           $env:NOTCENSORSHIP_INSTALLER = (Resolve-Path dist\NotCensorship-Setup-*.exe).Path
-          python -m pytest tests/test_desktop.py -q -rs | Tee-Object -Variable result
-          # A skipped test exits 0, which must not pass as a tested installer.
-          # The runner is elevated, so both a per-user and an all-users install are tested.
-          if (-not ($result -match '\b2 passed')) { exit 1 }
+          python -m pytest tests/test_e2e.py tests/test_desktop.py -q -rs | Tee-Object -Variable result
+          # A skipped test exits 0, which must not pass as tested. Expected: the browser test and,
+          # on this elevated runner, a per-user and an all-users install. Only the real model skips.
+          if (-not ($result -match '\b3 passed, 1 skipped\b')) { exit 1 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer

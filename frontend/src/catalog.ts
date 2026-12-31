@@ -158,6 +158,19 @@ export const CATALOG: ModelType[] = [
     ],
   },
   {
+    id: 'vision',
+    label: 'Vision (sees images)',
+    about: 'These models can look at images you attach to a message.',
+    families: [
+      family('moondream', 'Moondream', 'Moondream', APACHE, 'Small image model that runs on a CPU.', [
+        ['1.8b', 1.7],
+      ]),
+      family('llava', 'LLaVA', 'LLaVA project', APACHE, 'General image questions. Needs more memory.', [
+        ['7b', 4.7], ['13b', 8.0, 'Llama 2 Community'],
+      ]),
+    ],
+  },
+  {
     id: 'fewer-refusals',
     label: 'Fewer refusals (community)',
     about:

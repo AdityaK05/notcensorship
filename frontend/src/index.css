@@ -260,8 +260,109 @@ input[type='checkbox'] {
 .chat {
   display: flex;
   flex: 1;
-  flex-direction: column;
   min-height: 0;
+}
+
+.conversation {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Past chats */
+
+.history {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  width: 232px;
+  min-height: 0;
+  padding: 12px 10px;
+  border-right: 1px solid var(--border);
+}
+
+.history-bar {
+  display: flex;
+  gap: 6px;
+}
+
+.history-bar button:first-child {
+  flex: 1;
+}
+
+.history .fold {
+  display: none;
+}
+
+.history ul {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.history li {
+  display: flex;
+  align-items: center;
+}
+
+.history .title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 6px 10px;
+  border-color: transparent;
+  border-radius: 10px;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.history .title[aria-current] {
+  background: var(--accent-soft);
+}
+
+.history .title .dot {
+  display: inline-block;
+  margin-right: 6px;
+}
+
+.history .remove {
+  padding-inline: 8px;
+}
+
+.history .export {
+  align-self: flex-start;
+}
+
+@media (max-width: 860px) {
+  .chat {
+    flex-direction: column;
+  }
+
+  .history {
+    width: auto;
+    padding-block: 6px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .history .fold {
+    display: inline-block;
+  }
+
+  .history ul {
+    flex: none;
+    max-height: 30vh;
+  }
+
+  .history:not(.open) ul,
+  .history:not(.open) .export {
+    display: none;
+  }
 }
 
 .thread {
@@ -355,8 +456,27 @@ input[type='checkbox'] {
 }
 
 .turn.you {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
   align-self: flex-end;
   max-width: 85%;
+}
+
+.turn.you img {
+  max-width: min(260px, 100%);
+  max-height: 260px;
+  border-radius: 12px;
+}
+
+.chip {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .bubble {
@@ -555,19 +675,63 @@ input[type='checkbox'] {
 }
 
 .composer {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  padding: 8px 8px 8px 18px;
+  padding: 8px;
   border: 1px solid var(--control);
   border-radius: 26px;
   background: var(--raised);
   box-shadow: 0 10px 30px -18px rgb(10 30 70 / 45%);
 }
 
+.composer .row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
 .composer:focus-within {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.attached {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0 4px;
+  list-style: none;
+}
+
+.attached li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.attached li.file {
+  padding-left: 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.attached img {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+button.round.plain {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+button.round.plain:hover:not(:disabled) {
+  background: var(--surface);
+  filter: none;
 }
 
 .composer textarea {
@@ -632,6 +796,43 @@ button.round.stop svg {
 }
 
 /* Settings */
+
+.banner {
+  margin: 0;
+  padding: 6px var(--gutter);
+  background: var(--accent-soft);
+  font-size: 14px;
+  text-align: center;
+}
+
+.models {
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.models li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.models li code {
+  flex: 1;
+  min-width: 0;
+}
+
+.models li .hint {
+  margin: 0;
+}
+
+#installed-heading ~ .actions {
+  margin-bottom: 14px;
+}
 
 .page {
   flex: 1;

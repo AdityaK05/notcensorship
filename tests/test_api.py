@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import socket
 import threading
@@ -13,7 +14,8 @@ from notcensorship import __version__
 from notcensorship.api.main import create_app
 from notcensorship.api.security import RateLimit
 from notcensorship.cli import app as cli
-from notcensorship.config import ollama_url
+from notcensorship.config import LATEST_RELEASE_API, ollama_url
+from notcensorship.providers.releases import Releases
 
 CHAT = {"model": "m:1", "messages": [{"role": "user", "content": "Hi"}], "temperature": 0.2}
 # Keeps Ollama from adding the model's own system prompt.
@@ -42,7 +44,7 @@ def test_chat_streams_and_leaves_the_conversation_unchanged(client, fake):
     assert events(client.post("/api/chat", json=CHAT)) == [
         {"type": "token", "content": "", "thinking": "Hmm."},
         {"type": "token", "content": "Hello", "thinking": ""},
-        {"type": "done", "tokens": 4, "seconds": 2.0, "reason": "stop"},
+        {"type": "done", "tokens": 4, "seconds": 2.0, "reason": "stop", "truncated": False},
     ]
     # No added text and no rewriting.
     assert fake.requests == [
@@ -51,6 +53,7 @@ def test_chat_streams_and_leaves_the_conversation_unchanged(client, fake):
             "messages": [NO_PROMPT, *CHAT["messages"]],
             "stream": True,
             "options": {"temperature": 0.2},
+            "truncate": False,
         }
     ]
 
@@ -70,20 +73,109 @@ def test_chat_adds_nothing_with_the_builtin_prompt_or_own_instructions(client, f
     assert fake.requests[0]["messages"] == sent
 
 
-def test_builtin_prompt_of_a_model(client, fake):
-    assert client.get("/api/models/builtin", params={"model": "m:1"}).json() == {
+def test_chat_sends_context_length_and_images(client, fake):
+    image = base64.b64encode(b"\xff\xd8\xff fake jpeg").decode()
+    message = {"role": "user", "content": "", "images": [image]}
+    events(client.post("/api/chat", json={**CHAT, "messages": [message], "context_length": 8192}))
+    assert fake.requests[0]["messages"] == [NO_PROMPT, message]
+    assert fake.requests[0]["options"] == {"temperature": 0.2, "num_ctx": 8192}
+
+
+def test_chat_says_when_older_messages_are_dropped(client, fake):
+    answer = fake.chat
+
+    def too_long_then_answer(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        fake.requests.append(body)
+        if body.get("truncate") is False:
+            error = "request (11331 tokens) exceeds the available context size (4096 tokens)"
+            return httpx.Response(400, json={"error": error})
+        return answer
+
+    client.app.state.provider._client = httpx.AsyncClient(
+        base_url="http://127.0.0.1:1", transport=httpx.MockTransport(too_long_then_answer)
+    )
+    assert events(client.post("/api/chat", json=CHAT))[-1]["truncated"] is True
+    assert [r.get("truncate") for r in fake.requests] == [False, None]
+
+
+def test_model_info(client, fake):
+    fake.show = httpx.Response(
+        200,
+        json={
+            "system": "Be careful.",
+            "messages": [{"role": "user", "content": "Hey"}],
+            "capabilities": ["completion", "vision"],
+            "model_info": {"llama.context_length": 8192},
+        },
+    )
+    assert client.get("/api/models/info", params={"model": "m:1"}).json() == {
         "system": "Be careful.",
         "messages": [{"role": "user", "content": "Hey"}],
+        "vision": True,
+        "context_length": 8192,
     }
     assert fake.requests == [{"model": "m:1"}]
 
 
-def test_builtin_prompt_errors(client, fake):
-    assert client.get("/api/models/builtin").status_code == 422
-    assert client.get("/api/models/builtin", params={"model": "two words"}).status_code == 422
+def test_model_info_errors(client, fake):
+    assert client.get("/api/models/info").status_code == 422
+    assert client.get("/api/models/info", params={"model": "two words"}).status_code == 422
     fake.show = httpx.Response(404, json={"error": "model not found"})
-    response = client.get("/api/models/builtin", params={"model": "gone"})
+    response = client.get("/api/models/info", params={"model": "gone"})
     assert (response.status_code, response.json()["error"]["code"]) == (400, "model_missing")
+
+
+def test_delete_a_model(client, fake):
+    assert client.post("/api/delete", json={"model": "m:1"}).json() == {"deleted": "m:1"}
+    assert fake.requests == [{"model": "m:1"}]
+    assert client.post("/api/delete", json={}).status_code == 422
+    foreign = client.post(
+        "/api/delete", json={"model": "m:1"}, headers={"Origin": "http://evil.example"}
+    )
+    assert foreign.status_code == 400
+    assert len(fake.requests) == 1
+
+
+def test_update_models_pulls_each_local_model(client, fake):
+    fake.tags = [
+        {"name": "m:1", "digest": "old"},
+        {"name": "c:cloud", "remote_host": "https://example.com"},
+    ]
+    found = events(client.post("/api/models/update", json={}))
+    assert found[-1] == {"type": "done", "checked": 1, "updated": [], "failed": []}
+    assert found[0]["model"] == "m:1"
+    assert fake.requests == [{"model": "m:1", "stream": True}]
+
+
+def test_update_models_reports_what_could_not_be_checked(client, fake):
+    fake.pull = httpx.Response(200, content=ndjson({"error": "file does not exist"}))
+    done = events(client.post("/api/models/update", json={}))[-1]
+    assert done["failed"] == [{"model": "m:1", "message": "Ollama: file does not exist"}]
+
+
+@pytest.mark.parametrize(
+    ("tag", "newer"), [("v99.0.0", True), (f"v{__version__}", False), ("v0.0.9", False)]
+)
+def test_update_check(fake, tag, newer):
+    def github(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == LATEST_RELEASE_API
+        return httpx.Response(200, json={"tag_name": tag})
+
+    app = create_app(fake.provider(), releases=Releases(httpx.MockTransport(github)))
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        found = client.get("/api/update").json()
+    assert (found["latest"], found["newer"]) == (tag[1:], newer)
+
+
+@pytest.mark.parametrize(
+    "reply", [httpx.Response(404), httpx.Response(200, json={"tag_name": "latest"})]
+)
+def test_update_check_failure(fake, reply):
+    app = create_app(fake.provider(), releases=Releases(httpx.MockTransport(lambda _: reply)))
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        response = client.get("/api/update")
+    assert (response.status_code, response.json()["error"]["code"]) == (503, "update_check_failed")
 
 
 @pytest.mark.real
@@ -150,6 +242,10 @@ def test_ollama_down(fake):
         {"messages": [{"role": "tool", "content": "x"}]},
         {"messages": [{"role": "user", "content": ""}]},
         {"temperature": 3},
+        {"context_length": 100},
+        {"messages": [{"role": "user", "content": "x", "images": ["not base64!"]}]},
+        {"messages": [{"role": "user", "content": "x", "images": ["aGVsbG8="]}]},
+        {"messages": [{"role": "user", "content": "x", "images": ["/9j/"] * 5}]},
     ],
 )
 def test_chat_validation(client, fake, change):
@@ -192,8 +288,11 @@ def test_request_checks(client):
     assert foreign.json()["error"]["code"] == "bad_origin"
     plain = client.post("/api/chat", content="{}", headers={"Content-Type": "text/plain"})
     assert plain.json()["error"]["code"] == "bad_content_type"
-    big = {**CHAT, "messages": [{"role": "user", "content": "x" * 1_000_001}]}
+    big = {**CHAT, "messages": [{"role": "user", "content": "x" * 25_000_001}]}
     assert client.post("/api/chat", json=big).json()["error"]["code"] == "too_large"
+    # Only chats may be large, because only they carry images.
+    large = client.post("/api/delete", json={"model": "x" * 1_000_001})
+    assert large.json()["error"]["code"] == "too_large"
 
 
 def test_rate_limit(client):
@@ -208,6 +307,8 @@ def test_static_page_and_security_headers(client):
     page = client.get("/")
     assert "!Censorship" in page.text
     assert "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]
+    # A cached page would survive an upgrade of the app.
+    assert page.headers["Cache-Control"] == "no-cache"
     assert client.get("/api/models").headers["Cache-Control"] == "no-store"
     assert client.get("/%2e%2e/%2e%2e/pyproject.toml").status_code == 404
 

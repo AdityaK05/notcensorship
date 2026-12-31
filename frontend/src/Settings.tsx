@@ -1,12 +1,18 @@
 import { useState } from 'react'
+import { About } from './About'
 import type { Health, Model } from './api'
 import { CATALOG, fullName } from './catalog'
 import { Filtering } from './Filtering'
+import { InstalledModels } from './InstalledModels'
+import type { useModelInfo } from './useModelInfo'
+import type { ModelUpdate } from './useModelUpdate'
 import type { Pull } from './usePull'
+import type { useRelease } from './useRelease'
 import type { Settings as Values } from './store'
 
 const INSTALLED = 'installed'
 const OTHER = 'other'
+const CONTEXT_LENGTHS = [4096, 8192, 16384, 32768, 65536, 131072]
 const PULL_NAME =
   /^(?:(?:hf\.co|huggingface\.co)\/[\w.-]+\/[\w.-]+|(?:[\w-]+\/)?[\w.-]+)(?::[\w.-]+)?$/
 
@@ -29,9 +35,23 @@ type Props = {
   health?: Health
   models?: Model[]
   pull: Pull
+  details: ReturnType<typeof useModelInfo>
+  updating: ModelUpdate
+  releases: ReturnType<typeof useRelease>
+  refresh: () => void
 }
 
-export function SettingsPage({ settings, update, health, models, pull }: Props) {
+export function SettingsPage({
+  settings,
+  update,
+  health,
+  models,
+  pull,
+  details,
+  updating,
+  releases,
+  refresh,
+}: Props) {
   const current = findInCatalog(settings.model)
   // Empty until the user picks, so the dropdowns follow the model in use even if it loads late.
   const [picked, setPicked] = useState<{
@@ -61,7 +81,11 @@ export function SettingsPage({ settings, update, health, models, pull }: Props) 
   const downloading = pull.name !== '' && !pull.done && !pull.error
   const valid = PULL_NAME.test(name) && name.length <= 200
   const reachable = !!health?.ollama.reachable
-
+  const longest = details.info?.context_length
+  const contextLengths = CONTEXT_LENGTHS.filter((n) => !longest || n <= longest)
+  if (settings.contextLength && !contextLengths.includes(settings.contextLength)) {
+    contextLengths.push(settings.contextLength)
+  }
   return (
     <main className="page">
       <div className="column">
@@ -264,6 +288,25 @@ export function SettingsPage({ settings, update, health, models, pull }: Props) 
             <span className="hint">Low is focused and repeatable. High is varied and looser.</span>
           </label>
           <label>
+            Context length
+            <select
+              value={settings.contextLength}
+              onChange={(e) => update({ contextLength: Number(e.target.value) })}
+            >
+              <option value={0}>Automatic (Ollama decides)</option>
+              {contextLengths.map((n) => (
+                <option key={n} value={n}>
+                  {n.toLocaleString()} tokens
+                </option>
+              ))}
+            </select>
+            <span className="hint">
+              How much of a chat the model reads at once. A larger value remembers more of long chats
+              and files, and needs more memory.
+              {longest ? ` This model supports up to ${longest.toLocaleString()}.` : ''}
+            </span>
+          </label>
+          <label>
             Instructions (optional)
             <textarea
               rows={4}
@@ -280,9 +323,19 @@ export function SettingsPage({ settings, update, health, models, pull }: Props) 
         </section>
 
         <Filtering
-          model={reachable && models?.some((m) => m.name === settings.model) ? settings.model : ''}
+          model={details.model}
+          info={details.info}
+          error={details.error}
           settings={settings}
           update={update}
+        />
+
+        <InstalledModels
+          models={models}
+          settings={settings}
+          update={update}
+          updating={updating}
+          onDeleted={refresh}
         />
 
         <section className="panel" aria-labelledby="connection-heading">
@@ -301,6 +354,8 @@ export function SettingsPage({ settings, update, health, models, pull }: Props) 
             </p>
           )}
         </section>
+
+        <About version={health?.version} settings={settings} update={update} releases={releases} />
       </div>
     </main>
   )

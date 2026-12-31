@@ -10,11 +10,13 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
 
 MAX_BODY = 1_000_000
+# A chat may carry images.
+MAX_CHAT_BODY = 25_000_000
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 HEADERS = {
     "Content-Security-Policy": (
-        "default-src 'self'; object-src 'none'; base-uri 'none'; "
+        "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; "
         "frame-ancestors 'none'; form-action 'self'"
     ),
     "X-Content-Type-Options": "nosniff",
@@ -74,8 +76,9 @@ class SecurityMiddleware:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
                 headers.update(HEADERS)
-                if scope["path"].startswith(("/api", "/health")):
-                    headers["Cache-Control"] = "no-store"
+                # no-cache: otherwise an upgraded app can keep showing the old version's page.
+                private = scope["path"].startswith(("/api", "/health"))
+                headers["Cache-Control"] = "no-store" if private else "no-cache"
             await send(message)
 
         async def reject(code: str, message: str):
@@ -94,6 +97,7 @@ class SecurityMiddleware:
                 return await reject("bad_content_type", "Content-Type must be application/json")
 
         # Count the bytes received: Content-Length can be absent or wrong.
+        limit = MAX_CHAT_BODY if scope["path"] == "/api/chat" else MAX_BODY
         body = bytearray()
         more = True
         while more:
@@ -102,8 +106,8 @@ class SecurityMiddleware:
                 return
             body += message.get("body", b"")
             more = message.get("more_body", False)
-            if len(body) > MAX_BODY:
-                return await reject("too_large", "Request body exceeds 1 MB")
+            if len(body) > limit:
+                return await reject("too_large", f"Request body exceeds {limit // 1_000_000} MB")
 
         replayed = False
 

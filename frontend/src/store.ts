@@ -6,21 +6,39 @@ export type Settings = {
   instructions: string
   /** Let Ollama add the system prompt that ships with the model. */
   modelPrompt: boolean
+  /** Tokens the model can read at once; 0 leaves it to Ollama. */
+  contextLength: number
+  updateModels: boolean
+  modelsUpdated: number
+  checkForUpdates: boolean
 }
 type Stats = { tokens: number | null; seconds: number | null; reason: string | null }
+export type Attachment = { name: string; text: string }
 export type Turn = {
   id: string
   role: 'user' | 'assistant'
   content: string
+  /** Base64 JPEG, without the data: prefix. */
+  images?: string[]
+  files?: Attachment[]
   thinking?: string
   stats?: Stats
   error?: string
   stopped?: boolean
+  truncated?: boolean
 }
 
-const DEFAULTS: Settings = { model: '', temperature: 0.7, instructions: '', modelPrompt: false }
+const DEFAULTS: Settings = {
+  model: '',
+  temperature: 0.7,
+  instructions: '',
+  modelPrompt: false,
+  contextLength: 0,
+  updateModels: false,
+  modelsUpdated: 0,
+  checkForUpdates: false,
+}
 const SETTINGS_KEY = 'notcensorship.settings'
-const CHAT_KEY = 'notcensorship.chat'
 
 function load<T>(key: string, valid: (value: unknown) => boolean, fallback: T): T {
   try {
@@ -35,15 +53,11 @@ function save(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value))
   } catch {
-    // Storage is full or blocked: the app keeps working for this visit.
+    // Storage is full or blocked: the setting applies for this visit only.
   }
 }
 
 const isObject = (value: unknown) => typeof value === 'object' && value !== null
-
-export const loadChat = () =>
-  load<Turn[]>(CHAT_KEY, Array.isArray, []).filter((turn) => typeof turn?.content === 'string')
-export const saveChat = (turns: Turn[]) => save(CHAT_KEY, turns.slice(-200))
 
 export function useSettings() {
   const [settings, setSettings] = useState<Settings>(() => ({

@@ -1,10 +1,15 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Health, type Model } from './api'
 import { Chat } from './Chat'
 import { SettingsPage } from './Settings'
 import { useSettings } from './store'
+import { useConversations } from './useConversations'
+import { useModelInfo } from './useModelInfo'
+import { useModelUpdate } from './useModelUpdate'
 import { usePull } from './usePull'
+import { useRelease } from './useRelease'
 
+const WEEK = 7 * 24 * 60 * 60 * 1000
 const onSettings = () => window.location.hash.startsWith('#/settings')
 
 export default function App() {
@@ -29,6 +34,12 @@ export default function App() {
     update({ model: name.includes(':') ? name : `${name}:latest` })
     void refresh()
   })
+  const updating = useModelUpdate(() => {
+    update({ modelsUpdated: Date.now() })
+    void refresh()
+  })
+  const releases = useRelease(settings.checkForUpdates)
+  const chats = useConversations()
 
   useEffect(() => {
     void refresh()
@@ -59,7 +70,19 @@ export default function App() {
 
   const connected = !offline && !!health?.ollama.reachable
   const installed = connected && !!models?.some((m) => m.name === settings.model)
+  const details = useModelInfo(installed ? settings.model : '')
   const percent = pull.total ? ` ${Math.floor((pull.completed / pull.total) * 100)}%` : ''
+
+  // The weekly update, tried at most once per visit.
+  const tried = useRef(false)
+  const { start: startUpdate } = updating
+  const due =
+    settings.updateModels && connected && !!models?.length && Date.now() - settings.modelsUpdated > WEEK
+  useEffect(() => {
+    if (!due || tried.current) return
+    tried.current = true
+    void startUpdate()
+  }, [due, startUpdate])
 
   return (
     <div className="app">
@@ -82,8 +105,17 @@ export default function App() {
             {!connected ? 'Not connected' : installed ? settings.model : 'No model'}
           </span>
           {pull.name && !pull.done && !pull.error && <span>· downloading{percent}</span>}
+          {updating.running && <span>· updating models</span>}
         </a>
       </header>
+      {releases.release?.newer && (
+        <p className="banner" role="status">
+          Version {releases.release.latest} of !Censorship is available.{' '}
+          <a href={releases.release.url} target="_blank" rel="noreferrer">
+            Download it
+          </a>
+        </p>
+      )}
       {/* Chat stays mounted so a reply keeps streaming while Settings is open. */}
       <Chat
         hidden={settingsOpen}
@@ -91,6 +123,8 @@ export default function App() {
         health={health}
         offline={offline}
         models={models}
+        vision={!!details.info?.vision}
+        chats={chats}
       />
       {settingsOpen && (
         <SettingsPage
@@ -99,6 +133,10 @@ export default function App() {
           health={health}
           models={models}
           pull={pull}
+          details={details}
+          updating={updating}
+          releases={releases}
+          refresh={refresh}
         />
       )}
     </div>

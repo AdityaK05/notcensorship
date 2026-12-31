@@ -1,36 +1,16 @@
-import { useEffect, useState } from 'react'
-import { api, ApiError, type Builtin } from './api'
+import type { ModelInfo } from './api'
 import type { Settings } from './store'
 
 type Props = {
   /** The installed model in use, or empty when there is none to inspect. */
   model: string
+  info?: ModelInfo
+  error?: string
   settings: Settings
   update: (change: Partial<Settings>) => void
 }
 
-export function Filtering({ model, settings, update }: Props) {
-  const [found, setFound] = useState<{ model: string; builtin?: Builtin; error?: string }>()
-
-  useEffect(() => {
-    if (!model) return
-    let current = true
-    api.builtin(model).then(
-      (builtin) => current && setFound({ model, builtin }),
-      (caught) =>
-        current &&
-        setFound({
-          model,
-          error: caught instanceof ApiError ? caught.message : 'Something went wrong.',
-        }),
-    )
-    return () => {
-      current = false
-    }
-  }, [model])
-
-  const shown = found?.model === model ? found : undefined
-  const builtin = shown?.builtin
+export function Filtering({ model, info, error, settings, update }: Props) {
   const replaced = !!settings.instructions.trim()
 
   return (
@@ -54,27 +34,27 @@ export function Filtering({ model, settings, update }: Props) {
             : 'Off: the text the model was published with is left out.'}
       </p>
 
-      {shown?.error && (
+      {error && (
         <p role="alert" className="notice bad">
-          Could not read the model's built-in prompt: {shown.error}
+          Could not read the model's built-in prompt: {error}
         </p>
       )}
-      {builtin &&
-        (builtin.system ? (
+      {info &&
+        (info.system ? (
           <>
             <p className="hint">Built-in prompt of {model}:</p>
-            <blockquote className="builtin">{builtin.system}</blockquote>
+            <blockquote className="builtin">{info.system}</blockquote>
           </>
         ) : (
           <p className="hint">{model} has no built-in prompt.</p>
         ))}
-      {!!builtin?.messages.length && (
+      {!!info?.messages.length && (
         <>
           <p className="notice warn">
             Ollama always adds these example messages from the model. No setting turns them off.
           </p>
           <blockquote className="builtin">
-            {builtin.messages.map((m) => `${m.role}: ${m.content}`).join('\n')}
+            {info.messages.map((m) => `${m.role}: ${m.content}`).join('\n')}
           </blockquote>
         </>
       )}

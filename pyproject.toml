@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "notcensorship"
-version = "0.2.1"
+version = "0.3.0"
 description = "A private desktop chat app for open models running locally in Ollama"
 readme = "README.md"
 license = "MIT"
@@ -41,8 +41,8 @@ notcensorship = "notcensorship.cli:app"
 notcensorship-desktop = "notcensorship.desktop:main"
 
 [project.urls]
-Homepage = "https://github.com/AdityaK05/-Censored"
-Issues = "https://github.com/AdityaK05/-Censored/issues"
+Homepage = "https://github.com/AdityaK05/notcensorship"
+Issues = "https://github.com/AdityaK05/notcensorship/issues"
 
 [tool.hatch.build]
 # The built web app is gitignored but belongs in the sdist and wheel.
@@ -56,7 +56,7 @@ packages = ["src/notcensorship"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["real: needs real software: Ollama with a model, or the Windows desktop"]
+markers = ["real: needs a running Ollama with a local model"]
 
 [tool.ruff]
 line-length = 100

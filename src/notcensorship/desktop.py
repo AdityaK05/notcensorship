@@ -3,13 +3,16 @@
 import ctypes
 import logging
 import os
+import socket
+import subprocess
 import sys
 import threading
 import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from .config import HOST
+from . import __version__
+from .config import DEFAULT_OLLAMA_URL, HOST, ollama_url
 
 APP_NAME = "!Censorship"
 # The window stores the chat per address, so the port must be the same on every launch.
@@ -54,6 +57,25 @@ def focus_running() -> None:
         user32.SetForegroundWindow(window)
 
 
+def ollama_listening() -> bool:
+    with socket.socket() as probe:
+        probe.settimeout(0.5)
+        return probe.connect_ex((HOST, 11434)) == 0
+
+
+def start_ollama() -> None:
+    """Start an installed Ollama that is not running, the way its own shortcut does."""
+    if ollama_url() != DEFAULT_OLLAMA_URL or ollama_listening():
+        return
+    program = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama app.exe"
+    if program.is_file():
+        try:
+            # Through Explorer, like a double-click: started as our child it may never serve.
+            subprocess.Popen(["explorer.exe", str(program)])
+        except OSError:
+            logging.exception("Could not start Ollama")
+
+
 def allow_editing_menu(window) -> None:
     """Give right-click Cut, Copy and Paste, without the browser entries such as Reload."""
 
@@ -91,6 +113,9 @@ def run() -> int:
     except OSError:
         show_error(f"Another program is using port {PORT}. Close it and start {APP_NAME} again.")
         return 1
+    start_ollama()
+    # Lets Export save a file through the usual Windows dialog.
+    webview.settings["ALLOW_DOWNLOADS"] = True
     # A windowed program has no console, so uvicorn must not set up console logging.
     server = build_server(PORT, log_config=None, timeout_graceful_shutdown=3)
     thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
@@ -102,7 +127,8 @@ def run() -> int:
 
     window = webview.create_window(
         APP_NAME,
-        f"http://{HOST}:{PORT}",
+        # Each version has its own address, so a page cached by an earlier one is not reused.
+        f"http://{HOST}:{PORT}/?v={__version__}",
         width=1100,
         height=780,
         min_size=(380, 500),

@@ -1,5 +1,5 @@
 # Builds dist\NotCensorship-Setup-<version>.exe.
-# Needs Python 3.11+, Node.js 24 and Inno Setup 6 (set $env:ISCC if it is somewhere unusual).
+# Needs Python 3.14+ (set $env:PYTHON to pick one), Node.js 24 and Inno Setup 6 ($env:ISCC).
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
 
@@ -7,6 +7,11 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
     & $Program @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$Program failed with exit code $LASTEXITCODE" }
 }
+
+# The installer ships this Python to users, so it must still receive security fixes.
+$base = if ($env:PYTHON) { $env:PYTHON } else { 'python' }
+& $base -c 'import sys; sys.exit(sys.version_info < (3, 14))'
+if ($LASTEXITCODE -ne 0) { throw "$base is older than Python 3.14; set `$env:PYTHON to a newer one" }
 
 $iscc = @(
     $env:ISCC
@@ -20,7 +25,7 @@ if (-not (Test-Path frontend\node_modules)) { Invoke-Checked npm @('--prefix', '
 Invoke-Checked npm @('--prefix', 'frontend', 'run', 'build')
 
 # A fresh environment, so only the app's own dependencies end up in the installer.
-Invoke-Checked python @('-m', 'venv', '--clear', 'build\venv')
+Invoke-Checked $base @('-m', 'venv', '--clear', 'build\venv')
 $python = 'build\venv\Scripts\python.exe'
 Invoke-Checked $python @('-m', 'pip', 'install', '--quiet', '.[desktop,build]')
 $version = & $python -c 'import notcensorship; print(notcensorship.__version__)'

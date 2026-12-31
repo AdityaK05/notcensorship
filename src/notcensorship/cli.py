@@ -50,5 +50,7 @@ def serve(
     typer.echo(f"!Censorship on {url} (Ctrl+C to stop)")
     server = build_server(port)
     if not no_browser:
-        threading.Thread(target=_open_when_ready, args=(server, url), daemon=True).start()
+        threading.Thread(
+            target=_open_when_ready, args=(server, f"{url}/?v={__version__}"), daemon=True
+        ).start()
     server.run(sockets=[listener])

@@ -65,6 +65,7 @@ class FakeOllama:
             return httpx.Response(200, json={"models": self.tags})
         self.requests.append(json.loads(request.content))
         replies = {"/api/chat": self.chat, "/api/pull": self.pull, "/api/show": self.show}
+        replies["/api/delete"] = httpx.Response(200)
         return replies[request.url.path]
 
     def provider(self) -> OllamaProvider:
