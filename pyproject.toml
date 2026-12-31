@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "notcensorship"
-version = "0.1.0"
+version = "0.1.1"
 description = "A private chat app for open models running locally in Ollama"
 readme = "README.md"
 license = "MIT"
@@ -39,7 +39,7 @@ Homepage = "https://github.com/AdityaK05/-Censored"
 Issues = "https://github.com/AdityaK05/-Censored/issues"
 
 [tool.hatch.build]
-# The built dashboard is gitignored but belongs in the sdist and wheel.
+# The built web app is gitignored but belongs in the sdist and wheel.
 artifacts = ["src/notcensorship/static"]
 
 [tool.hatch.build.targets.sdist]

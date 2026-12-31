@@ -61,9 +61,8 @@ def host_name(host: str) -> str | None:
 
 
 class SecurityMiddleware:
-    def __init__(self, app, dev_origin: str | None = None):
+    def __init__(self, app):
         self.app = app
-        self.dev_origin = dev_origin
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "lifespan":
@@ -88,7 +87,7 @@ class SecurityMiddleware:
             return await reject("bad_host", "Host header is not allowed")
         if scope["method"] in UNSAFE:
             origin = headers.get("origin")
-            if origin is not None and origin not in (f"http://{host}", self.dev_origin):
+            if origin is not None and origin != f"http://{host}":
                 return await reject("bad_origin", "Origin is not allowed")
             content_type = headers.get("content-type", "").split(";")[0].strip().lower()
             if content_type != "application/json":

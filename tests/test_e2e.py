@@ -1,7 +1,6 @@
 """Browser test of the built app against a real Ollama model."""
 
 import os
-from pathlib import Path
 
 import httpx
 import pytest
@@ -47,11 +46,6 @@ def test_chat_and_settings(serve, model, page):
     problems: list[str] = []
     page.on("console", lambda m: m.type == "error" and problems.append(m.text))
     page.on("pageerror", lambda e: problems.append(str(e)))
-    shots = os.environ.get("NOTCENSORSHIP_E2E_SHOTS")
-
-    def shot(name):
-        if shots:
-            page.screenshot(path=Path(shots) / f"{name}.png")
 
     def go(name):
         page.get_by_role("navigation").get_by_role("link", name=name).click()
@@ -76,14 +70,12 @@ def test_chat_and_settings(serve, model, page):
         expect(page.get_by_role("button", name="Download and use")).to_be_disabled()
 
         go("Chat")
-        shot("home")
         message = page.get_by_role("textbox", name="Message")
         message.fill("Say hello. Repeat this text exactly: <b>bold</b>")
         message.press("Enter")
         expect(page.get_by_role("button", name="Try again")).to_be_visible()
         # Model and user text are never turned into markup.
         assert page.locator(".thread b").count() == 0
-        shot("reply")
 
         message.fill("Count from 1 to 500, one number per line.")
         message.press("Enter")
@@ -97,10 +89,8 @@ def test_chat_and_settings(serve, model, page):
         page.set_viewport_size({"width": 320, "height": 640})
         page.emulate_media(color_scheme="dark")
         assert fits()
-        shot("mobile-chat")
         go("Settings")
         assert fits()
-        shot("mobile-settings")
 
         go("Chat")
         page.once("dialog", lambda dialog: dialog.accept())

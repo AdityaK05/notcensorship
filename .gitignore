@@ -7,17 +7,6 @@ dist/
 bundle/
 .notcensorship/
 node_modules/
-frontend/dist/
 src/notcensorship/static/
-*.db
-*.db-*
-*.db.lock
-*.sqlite
-*.sqlite-*
-*.sqlite.lock
-*.sqlite3
-*.sqlite3-*
-*.sqlite3.lock
 .env
 .env.*
-!.env.example

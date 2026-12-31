@@ -9,6 +9,7 @@ from conftest import ndjson
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
+from notcensorship import __version__
 from notcensorship.api.main import create_app
 from notcensorship.api.security import RateLimit
 from notcensorship.cli import app as cli
@@ -194,7 +195,7 @@ def test_closing_the_browser_request_stops_ollama(fake, serve):
 
 def test_version():
     result = CliRunner().invoke(cli, ["--version"])
-    assert (result.exit_code, result.output) == (0, "notcensorship 0.1.0\n")
+    assert (result.exit_code, result.output) == (0, f"notcensorship {__version__}\n")
 
 
 def test_busy_port():

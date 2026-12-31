@@ -42,9 +42,12 @@ Failures before the stream starts return `{"error":{"code","message","details"}}
 Exit codes: 0 success, 1 port in use, 2 usage.
 
 ## Security
-- Binds 127.0.0.1. Host and Origin are checked; state-changing requests require `Content-Type: application/json`.
-- No cross-origin access unless `NOTCENSORSHIP_DEV_ORIGIN` names one exact origin.
+- Binds 127.0.0.1 only. Host and Origin are checked; state-changing requests require `Content-Type: application/json`.
+- No cross-origin access.
 - Request bodies are limited to 1 MB; chat and pull to 30 starts per minute each (429 with Retry-After).
 - Model output is untrusted text and is never rendered as HTML, links or images.
 
-The built dashboard lives in `src/notcensorship/static` and is included in the wheel.
+## Environment
+`NOTCENSORSHIP_OLLAMA_URL` (default `http://127.0.0.1:11434`) points at another Ollama server.
+
+The built web app lives in `src/notcensorship/static` and is included in the wheel.

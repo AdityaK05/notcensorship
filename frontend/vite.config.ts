@@ -6,7 +6,7 @@ const backend = { target: 'http://127.0.0.1:8765', changeOrigin: false }
 
 export default defineConfig({
   plugins: [react()],
-  // Built into the Python package so a wheel install serves the dashboard.
+  // Built into the Python package so a wheel install serves the web app.
   build: { outDir: '../src/notcensorship/static', emptyOutDir: true },
   server: {
     host: '127.0.0.1',

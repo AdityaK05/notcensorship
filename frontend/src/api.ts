@@ -4,10 +4,10 @@ export type Health = {
 }
 export type Model = { name: string; size: number | null; remote: boolean }
 export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string }
-export type ChatEvent =
+type ChatEvent =
   | { type: 'token'; content: string; thinking: string }
   | { type: 'done'; tokens: number | null; seconds: number | null; reason: string | null }
-export type PullEvent =
+type PullEvent =
   | { type: 'progress'; status: string; completed: number | null; total: number | null }
   | { type: 'done' }
 type Failure = { type: 'error'; code: string; message: string }

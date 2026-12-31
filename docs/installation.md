@@ -31,7 +31,4 @@ python launchers/bundle.py dist bundle
 `notcensorship [--port 8765] [--no-browser] [--version]`, or `python -m notcensorship`.
 
 ## Environment
-See [.env.example](../.env.example). `.env` files are not loaded automatically.
-
-## Docker (not tested locally)
-`docker compose up --build` publishes on `127.0.0.1:8765` and reaches the host's Ollama at `host.docker.internal:11434`. On Linux, Ollama must also listen on the Docker bridge (`OLLAMA_HOST`); do not expose it to untrusted networks.
+`NOTCENSORSHIP_OLLAMA_URL` points at Ollama on another address (default `http://127.0.0.1:11434`). Messages then leave this computer, and the app says so.

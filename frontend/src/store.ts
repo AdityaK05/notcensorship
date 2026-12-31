@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 
 export type Settings = { model: string; temperature: number; instructions: string }
-export type Stats = { tokens: number | null; seconds: number | null; reason: string | null }
+type Stats = { tokens: number | null; seconds: number | null; reason: string | null }
 export type Turn = {
   id: string
   role: 'user' | 'assistant'
@@ -12,7 +12,7 @@ export type Turn = {
   stopped?: boolean
 }
 
-export const DEFAULTS: Settings = { model: '', temperature: 0.7, instructions: '' }
+const DEFAULTS: Settings = { model: '', temperature: 0.7, instructions: '' }
 const SETTINGS_KEY = 'notcensorship.settings'
 const CHAT_KEY = 'notcensorship.chat'
 

@@ -1,7 +1,7 @@
 // Tags, download sizes (GB) and licences as published by the Ollama registry, checked 2026-12-31.
 
 export type Size = { tag: string; gb: number; licence?: string }
-export type Family = {
+type Family = {
   id: string
   name: string
   maker: string
@@ -9,7 +9,7 @@ export type Family = {
   about: string
   sizes: Size[]
 }
-export type ModelType = { id: string; label: string; about: string; families: Family[] }
+type ModelType = { id: string; label: string; about: string; families: Family[] }
 
 const sizes = (list: [string, number, string?][]): Size[] =>
   list.map(([tag, gb, licence]) => ({ tag, gb, licence }))

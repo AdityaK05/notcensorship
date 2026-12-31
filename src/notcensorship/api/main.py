@@ -1,11 +1,9 @@
 import mimetypes
-import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
@@ -17,17 +15,12 @@ from .security import HEADERS, RateLimit, SecurityMiddleware, TooMany, error_res
 
 
 def static_dir() -> Path:
-    default = Path(__file__).resolve().parents[1] / "static"
-    return Path(os.environ.get("NOTCENSORSHIP_STATIC_DIR", default))
+    return Path(__file__).resolve().parents[1] / "static"
 
 
 def create_app(provider: OllamaProvider | None = None, static: Path | None = None) -> FastAPI:
     provider = provider or OllamaProvider()
     static = static or static_dir()
-    # Off by default: trusting a fixed local port would trust whatever app happens to use it.
-    dev_origin = os.environ.get("NOTCENSORSHIP_DEV_ORIGIN") or None
-    if dev_origin == "*":
-        raise ValueError("NOTCENSORSHIP_DEV_ORIGIN must be one exact origin")
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -44,15 +37,7 @@ def create_app(provider: OllamaProvider | None = None, static: Path | None = Non
     app.state.provider = provider
     app.state.chat_limit = RateLimit()
     app.state.pull_limit = RateLimit()
-    if dev_origin:
-        app.add_middleware(
-            CORSMiddleware,
-            allow_origins=[dev_origin],
-            allow_methods=["GET", "POST"],
-            allow_headers=["Content-Type"],
-        )
-    # Added last, so it runs first.
-    app.add_middleware(SecurityMiddleware, dev_origin=dev_origin)
+    app.add_middleware(SecurityMiddleware)
 
     @app.exception_handler(TooMany)
     def too_many(_, exc: TooMany):
