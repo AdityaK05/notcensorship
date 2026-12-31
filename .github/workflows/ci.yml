@@ -1,0 +1,81 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ['3.11', '3.13', '3.14']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      # Tests marked "real" skip here: the runners have no Ollama model.
+      - run: python -m pytest -q -rs
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - run: npm --prefix frontend ci
+      - run: npm --prefix frontend audit --audit-level=high
+      - run: npm --prefix frontend run build
+      - run: python -m pip install --upgrade pip build pip-audit
+      - run: python -m build
+      - name: Check the wheel contains the dashboard and installs
+        run: |
+          python -c "import glob, zipfile; assert 'notcensorship/static/index.html' in zipfile.ZipFile(glob.glob('dist/*.whl')[0]).namelist()"
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install dist/*.whl
+          /tmp/venv/bin/notcensorship --version
+          /tmp/venv/bin/pip freeze --exclude notcensorship > /tmp/runtime.txt
+      - name: Check the one-click bundle starts
+        run: |
+          python launchers/bundle.py dist /tmp/bundle
+          unzip -q /tmp/bundle/*.zip -d /tmp/unzipped
+          sh /tmp/unzipped/start.sh --version
+      - run: pip-audit -r /tmp/runtime.txt
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t notcensorship .
+      - name: Smoke test
+        run: |
+          docker run -d --name app -p 127.0.0.1:8765:8765 notcensorship
+          curl --retry 30 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:8765/health
+          curl -fsS http://127.0.0.1:8765/ | grep -q '!Censorship'
