@@ -49,7 +49,7 @@ Issues = "https://github.com/AdityaK05/notcensorship/issues"
 artifacts = ["src/notcensorship/static"]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/installer", "/docs", "/README.md", "/LICENSE", "/SECURITY.md", "/CHANGELOG.md"]
+include = ["/src", "/tests", "/installer", "/docs", "/README.md", "/LICENSE"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/notcensorship"]
