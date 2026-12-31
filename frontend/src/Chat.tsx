@@ -90,6 +90,7 @@ export function Chat({ hidden, settings, health, offline, models }: Props) {
           model: settings.model,
           messages: toMessages(history, settings.instructions),
           temperature: settings.temperature,
+          builtin_prompt: settings.modelPrompt,
         },
         abort.signal,
         (event) => {
@@ -321,7 +322,7 @@ function Setup({
   wanted: string
 }) {
   if (offline) {
-    return <p className="notice bad">The !Censorship server is not responding. Start it again.</p>
+    return <p className="notice bad">!Censorship is not responding. Restart it.</p>
   }
   if (!health) return <p className="notice">Connecting…</p>
   if (!health.ollama.reachable) {
@@ -331,7 +332,7 @@ function Setup({
         <a href="https://ollama.com/download" target="_blank" rel="noreferrer">
           ollama.com/download
         </a>{' '}
-        and open it. This page connects by itself.
+        and open it. !Censorship connects by itself.
       </p>
     )
   }

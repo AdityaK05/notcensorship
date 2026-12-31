@@ -21,7 +21,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Your operating system, browser, Python version and the model you used.
+      description: Your Windows (or other OS) version, app version, desktop or browser mode, and the model you used.
       render: text
     validations:
       required: true

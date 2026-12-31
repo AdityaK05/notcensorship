@@ -65,7 +65,7 @@ def create_app(provider: OllamaProvider | None = None, static: Path | None = Non
 
     @app.exception_handler(Exception)
     def unexpected(_, exc: Exception):
-        message = "Unexpected error; see the server terminal"
+        message = "Unexpected error; details are in the server log"
         response = error_response(500, "internal_error", message)
         # This handler runs outside the security middleware, so set its headers here.
         response.headers.update({**HEADERS, "Cache-Control": "no-store"})

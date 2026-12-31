@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "notcensorship"
-version = "0.1.1"
-description = "A private chat app for open models running locally in Ollama"
+version = "0.2.0"
+description = "A private desktop chat app for open models running locally in Ollama"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
@@ -14,6 +14,7 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Environment :: Web Environment",
+    "Environment :: Win32 (MS Windows)",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
@@ -28,11 +29,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+desktop = ["pywebview==6.2.1"]
+build = ["pyinstaller==6.22.3"]
 dev = ["pytest==9.2.0", "ruff==0.17.8"]
 e2e = ["playwright==1.66.1"]
 
 [project.scripts]
 notcensorship = "notcensorship.cli:app"
+
+[project.gui-scripts]
+notcensorship-desktop = "notcensorship.desktop:main"
 
 [project.urls]
 Homepage = "https://github.com/AdityaK05/-Censored"
@@ -43,14 +49,14 @@ Issues = "https://github.com/AdityaK05/-Censored/issues"
 artifacts = ["src/notcensorship/static"]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/docs", "/launchers", "/README.md", "/LICENSE", "/SECURITY.md"]
+include = ["/src", "/tests", "/installer", "/docs", "/README.md", "/LICENSE", "/SECURITY.md", "/CHANGELOG.md"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/notcensorship"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["real: needs a running Ollama with an installed model"]
+markers = ["real: needs real software: Ollama with a model, or the Windows desktop"]
 
 [tool.ruff]
 line-length = 100

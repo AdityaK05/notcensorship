@@ -1,6 +1,12 @@
 import { useCallback, useState } from 'react'
 
-export type Settings = { model: string; temperature: number; instructions: string }
+export type Settings = {
+  model: string
+  temperature: number
+  instructions: string
+  /** Let Ollama add the system prompt that ships with the model. */
+  modelPrompt: boolean
+}
 type Stats = { tokens: number | null; seconds: number | null; reason: string | null }
 export type Turn = {
   id: string
@@ -12,7 +18,7 @@ export type Turn = {
   stopped?: boolean
 }
 
-const DEFAULTS: Settings = { model: '', temperature: 0.7, instructions: '' }
+const DEFAULTS: Settings = { model: '', temperature: 0.7, instructions: '', modelPrompt: false }
 const SETTINGS_KEY = 'notcensorship.settings'
 const CHAT_KEY = 'notcensorship.chat'
 

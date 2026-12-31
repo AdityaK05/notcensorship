@@ -2,28 +2,18 @@
 
 import os
 
-import httpx
 import pytest
 
 from notcensorship.api.main import create_app, static_dir
-from notcensorship.config import ollama_url
 
 sync_api = pytest.importorskip("playwright.sync_api", reason="pip install -e .[e2e]")
 pytestmark = pytest.mark.real
 
 
 @pytest.fixture
-def model():
-    try:
-        found = httpx.get(f"{ollama_url()}/api/tags", timeout=5).json()["models"]
-    except (httpx.HTTPError, ValueError, KeyError) as exc:
-        pytest.skip(f"Ollama unavailable: {exc}")
-    local = [m for m in found if not m.get("remote_host") and not m.get("remote_model")]
-    if not local:
-        pytest.skip("No Ollama model installed")
+def built():
     if not (static_dir() / "index.html").is_file():
         pytest.skip("App not built: npm --prefix frontend run build")
-    return min(local, key=lambda m: m.get("size") or 0)["name"]
 
 
 @pytest.fixture
@@ -40,7 +30,7 @@ def page():
         browser.close()
 
 
-def test_chat_and_settings(serve, model, page):
+def test_chat_and_settings(serve, built, model, page):
     expect = sync_api.expect
     expect.set_options(timeout=180_000)
     problems: list[str] = []
@@ -65,12 +55,16 @@ def test_chat_and_settings(serve, model, page):
         if use.count():
             use.click()
         expect(page.get_by_role("button", name="In use")).to_be_visible()
+        prompt = page.get_by_role("checkbox", name="Use the model's built-in prompt")
+        expect(prompt).not_to_be_checked()
+        prompt.check()
+        prompt.uncheck()
         page.get_by_label("Model type").select_option("other")
         page.get_by_label("Model name").fill("evil.example.com/model")
         expect(page.get_by_role("button", name="Download and use")).to_be_disabled()
 
         go("Chat")
-        message = page.get_by_role("textbox", name="Message")
+        message = page.get_by_role("textbox", name="Message", exact=True)
         message.fill("Say hello. Repeat this text exactly: <b>bold</b>")
         message.press("Enter")
         expect(page.get_by_role("button", name="Try again")).to_be_visible()

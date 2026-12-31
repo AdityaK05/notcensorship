@@ -2,6 +2,12 @@
 
 This project follows [Semantic Versioning](https://semver.org). While the version is 0.x, minor releases may change contracts.
 
+## 0.2.0 (2026-12-31)
+- Windows desktop app with its own window, installed and removed by a setup program.
+- The model's built-in system prompt is now left out by default; Settings shows it and can turn it back on. Before, Ollama added it silently.
+- New `GET /api/models/builtin` endpoint and `builtin_prompt` chat field.
+- Documentation merged into the README. The one-click zip and start scripts are replaced by the installer; browser mode is installed from the wheel.
+
 ## 0.1.1 (2026-12-31)
 - Removed Docker support and the `NOTCENSORSHIP_DEV_ORIGIN` and `NOTCENSORSHIP_STATIC_DIR` settings.
 - Removed unused social preview files.

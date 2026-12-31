@@ -13,8 +13,11 @@ from notcensorship import __version__
 from notcensorship.api.main import create_app
 from notcensorship.api.security import RateLimit
 from notcensorship.cli import app as cli
+from notcensorship.config import ollama_url
 
 CHAT = {"model": "m:1", "messages": [{"role": "user", "content": "Hi"}], "temperature": 0.2}
+# Keeps Ollama from adding the model's own system prompt.
+NO_PROMPT = {"role": "system", "content": ""}
 
 
 @pytest.fixture
@@ -35,21 +38,70 @@ def test_health_and_models(client, fake):
     assert [m["remote"] for m in client.get("/api/models").json()] == [False, True]
 
 
-def test_chat_streams_and_forwards_the_conversation_unchanged(client, fake):
+def test_chat_streams_and_leaves_the_conversation_unchanged(client, fake):
     assert events(client.post("/api/chat", json=CHAT)) == [
         {"type": "token", "content": "", "thinking": "Hmm."},
         {"type": "token", "content": "Hello", "thinking": ""},
         {"type": "done", "tokens": 4, "seconds": 2.0, "reason": "stop"},
     ]
-    # No added system prompt, no rewriting.
+    # No added text and no rewriting.
     assert fake.requests == [
         {
             "model": "m:1",
-            "messages": CHAT["messages"],
+            "messages": [NO_PROMPT, *CHAT["messages"]],
             "stream": True,
             "options": {"temperature": 0.2},
         }
     ]
+
+
+@pytest.mark.parametrize(
+    ("change", "sent"),
+    [
+        ({"builtin_prompt": True}, CHAT["messages"]),
+        (
+            {"messages": [{"role": "system", "content": "Be brief."}, *CHAT["messages"]]},
+            [{"role": "system", "content": "Be brief."}, *CHAT["messages"]],
+        ),
+    ],
+)
+def test_chat_adds_nothing_with_the_builtin_prompt_or_own_instructions(client, fake, change, sent):
+    events(client.post("/api/chat", json={**CHAT, **change}))
+    assert fake.requests[0]["messages"] == sent
+
+
+def test_builtin_prompt_of_a_model(client, fake):
+    assert client.get("/api/models/builtin", params={"model": "m:1"}).json() == {
+        "system": "Be careful.",
+        "messages": [{"role": "user", "content": "Hey"}],
+    }
+    assert fake.requests == [{"model": "m:1"}]
+
+
+def test_builtin_prompt_errors(client, fake):
+    assert client.get("/api/models/builtin").status_code == 422
+    assert client.get("/api/models/builtin", params={"model": "two words"}).status_code == 422
+    fake.show = httpx.Response(404, json={"error": "model not found"})
+    response = client.get("/api/models/builtin", params={"model": "gone"})
+    assert (response.status_code, response.json()["error"]["code"]) == (400, "model_missing")
+
+
+@pytest.mark.real
+def test_real_ollama_leaves_out_the_builtin_prompt(client, fake, model):
+    shown = httpx.post(f"{ollama_url()}/api/show", json={"model": model}, timeout=30).json()
+    system = shown.get("system")
+    if not system:
+        pytest.skip(f"{model} has no built-in prompt")
+    rendered = []
+    for builtin_prompt in (False, True):
+        fake.chat = httpx.Response(200, content=ndjson({"done": True}))
+        client.post("/api/chat", json={**CHAT, "model": model, "builtin_prompt": builtin_prompt})
+        # The real Ollama renders exactly what the app sends, without generating a reply.
+        debug = {**fake.requests[-1], "stream": False, "_debug_render_only": True}
+        reply = httpx.post(f"{ollama_url()}/api/chat", json=debug, timeout=600).json()
+        rendered.append(reply["_debug_info"]["rendered_template"])
+    assert system not in rendered[0]
+    assert system in rendered[1]
 
 
 @pytest.mark.parametrize(

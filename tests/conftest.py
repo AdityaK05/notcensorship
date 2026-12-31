@@ -8,19 +8,34 @@ import httpx
 import pytest
 import uvicorn
 
-from notcensorship.providers.ollama import OllamaProvider
+from notcensorship.config import ollama_url
+from notcensorship.providers.ollama import OllamaProvider, is_remote
 
 
 def ndjson(*items) -> bytes:
     return b"".join(json.dumps(item).encode() + b"\n" for item in items)
 
 
+def smallest_local_model() -> str | None:
+    """The smallest model a real Ollama runs on this computer, if there is one."""
+    try:
+        found = httpx.get(f"{ollama_url()}/api/tags", timeout=5).json()["models"]
+    except (httpx.HTTPError, ValueError, KeyError):
+        return None
+    local = [m for m in found if not is_remote(m)]
+    return min(local, key=lambda m: m.get("size") or 0)["name"] if local else None
+
+
 class FakeOllama:
-    """HTTP-level test double. Set `chat` or `pull` to override the reply."""
+    """HTTP-level test double. Set `chat`, `pull` or `show` to override the reply."""
 
     def __init__(self):
         self.requests: list[dict] = []
         self.tags: list[dict] = [{"name": "m:1", "size": 1}]
+        self.show = httpx.Response(
+            200,
+            json={"system": "Be careful.", "messages": [{"role": "user", "content": "Hey"}]},
+        )
         self.chat = httpx.Response(
             200,
             content=ndjson(
@@ -49,7 +64,8 @@ class FakeOllama:
         if request.url.path == "/api/tags":
             return httpx.Response(200, json={"models": self.tags})
         self.requests.append(json.loads(request.content))
-        return self.chat if request.url.path == "/api/chat" else self.pull
+        replies = {"/api/chat": self.chat, "/api/pull": self.pull, "/api/show": self.show}
+        return replies[request.url.path]
 
     def provider(self) -> OllamaProvider:
         return OllamaProvider("http://127.0.0.1:1", httpx.MockTransport(self))
@@ -78,6 +94,13 @@ def running(app):
 @pytest.fixture
 def fake() -> FakeOllama:
     return FakeOllama()
+
+
+@pytest.fixture
+def model() -> str:
+    if name := smallest_local_model():
+        return name
+    pytest.skip("Needs a running Ollama with a local model")
 
 
 @pytest.fixture

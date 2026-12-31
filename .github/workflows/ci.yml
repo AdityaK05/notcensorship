@@ -60,14 +60,42 @@ jobs:
           /tmp/venv/bin/pip install dist/*.whl
           /tmp/venv/bin/notcensorship --version
           /tmp/venv/bin/pip freeze --exclude notcensorship > /tmp/runtime.txt
-      - name: Check the one-click bundle starts
-        run: |
-          python launchers/bundle.py dist /tmp/bundle
-          unzip -q /tmp/bundle/*.zip -d /tmp/unzipped
-          sh /tmp/unzipped/start.sh --version
       - name: Check the installed app serves the web page
         run: |
           /tmp/venv/bin/notcensorship --no-browser &
           curl --retry 30 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:8765/health
           curl -fsS http://127.0.0.1:8765/ | grep -q '!Censorship'
       - run: pip-audit -r /tmp/runtime.txt
+
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - run: choco install innosetup --no-progress -y
+      - run: ./installer/build.ps1
+      - name: Audit the bundled Python packages
+        run: |
+          python -m pip install pip-audit
+          build\venv\Scripts\python -m pip freeze --exclude notcensorship > build\runtime.txt
+          pip-audit -r build\runtime.txt
+      - run: python -m pip install -e ".[dev,e2e]"
+      - name: Install, drive and uninstall the app
+        run: |
+          $env:NOTCENSORSHIP_INSTALLER = (Resolve-Path dist\NotCensorship-Setup-*.exe).Path
+          python -m pytest tests/test_desktop.py -q -rs | Tee-Object -Variable result
+          # A skipped test exits 0, which must not pass as a tested installer.
+          if (-not ($result -match '\b1 passed')) { exit 1 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: dist/NotCensorship-Setup-*.exe

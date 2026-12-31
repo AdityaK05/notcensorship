@@ -4,8 +4,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 dist/
-bundle/
-.notcensorship/
+build/
 node_modules/
 src/notcensorship/static/
 .env

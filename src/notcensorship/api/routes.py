@@ -1,10 +1,10 @@
-"""The four endpoints behind the chat and settings pages."""
+"""The endpoints behind the chat and settings pages."""
 
 import json
 from collections.abc import AsyncIterator
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -21,6 +21,7 @@ PULL_NAME = (
     rf"^(?:(?:hf\.co|huggingface\.co)/{_PART}/{_PART}|(?:[A-Za-z0-9][A-Za-z0-9_-]*/)?{_PART})"
     rf"(?::{_PART})?$"
 )
+MODEL_NAME = r"^\S{1,200}$"
 
 
 class Body(BaseModel):
@@ -33,9 +34,10 @@ class Message(Body):
 
 
 class ChatRequest(Body):
-    model: str = Field(pattern=r"^\S{1,200}$")
+    model: str = Field(pattern=MODEL_NAME)
     messages: list[Message] = Field(min_length=1, max_length=200)
     temperature: float = Field(default=0.7, ge=0, le=2)
+    builtin_prompt: bool = False
 
 
 class PullRequest(Body):
@@ -124,12 +126,31 @@ async def models(request: Request) -> list[dict]:
     return [{"name": m["name"], "size": m.get("size"), "remote": is_remote(m)} for m in found]
 
 
+@router.get("/api/models/builtin")
+async def builtin(request: Request, model: Annotated[str, Query(pattern=MODEL_NAME)]) -> dict:
+    """What Ollama can add to a chat on its own, as set in the model's Modelfile."""
+    shown = await request.app.state.provider.show(model)
+    messages = shown.get("messages")
+    return {
+        "system": str(shown.get("system") or ""),
+        "messages": [
+            {"role": str(m.get("role", "")), "content": str(m.get("content", ""))}
+            for m in (messages if isinstance(messages, list) else [])
+            if isinstance(m, dict)
+        ],
+    }
+
+
 @router.post("/api/chat")
 async def chat(body: ChatRequest, request: Request) -> NdjsonResponse:
     request.app.state.chat_limit.check()
+    messages = [m.model_dump() for m in body.messages]
+    # Ollama inserts the model's own system prompt unless the first message is a system one.
+    if not body.builtin_prompt and messages[0]["role"] != "system":
+        messages.insert(0, {"role": "system", "content": ""})
     payload = {
         "model": body.model,
-        "messages": [m.model_dump() for m in body.messages],
+        "messages": messages,
         "stream": True,
         "options": {"temperature": body.temperature},
     }

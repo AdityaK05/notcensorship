@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Health, Model } from './api'
 import { CATALOG, fullName } from './catalog'
+import { Filtering } from './Filtering'
 import type { Pull } from './usePull'
 import type { Settings as Values } from './store'
 
@@ -65,7 +66,7 @@ export function SettingsPage({ settings, update, health, models, pull }: Props) 
     <main className="page">
       <div className="column">
         <h1 tabIndex={-1}>Settings</h1>
-        <p className="lede">Pick the model that answers you. It is saved in this browser.</p>
+        <p className="lede">Pick the model that answers you. It is saved on this computer.</p>
 
         <section className="panel" aria-labelledby="model-heading">
           <h2 id="model-heading">Model</h2>
@@ -231,7 +232,7 @@ export function SettingsPage({ settings, update, health, models, pull }: Props) 
                   <button type="button" onClick={pull.cancel}>
                     Cancel download
                   </button>
-                  <p className="hint">Keep this tab open. You can keep chatting meanwhile.</p>
+                  <p className="hint">Keep !Censorship open. You can keep chatting meanwhile.</p>
                 </>
               )}
               {pull.done && (
@@ -272,10 +273,17 @@ export function SettingsPage({ settings, update, health, models, pull }: Props) 
               onChange={(e) => update({ instructions: e.target.value })}
             />
             <span className="hint">
-              Sent to the model before your messages. Leave empty to send nothing extra.
+              Sent to the model before your messages, in place of its built-in prompt. Leave empty
+              to send nothing extra.
             </span>
           </label>
         </section>
+
+        <Filtering
+          model={reachable && models?.some((m) => m.name === settings.model) ? settings.model : ''}
+          settings={settings}
+          update={update}
+        />
 
         <section className="panel" aria-labelledby="connection-heading">
           <h2 id="connection-heading">Connection</h2>
@@ -292,10 +300,6 @@ export function SettingsPage({ settings, update, health, models, pull }: Props) 
               for Windows, macOS or Linux.
             </p>
           )}
-          <p className="hint">
-            !Censorship adds no filter. A model may still decline some requests because of how it was
-            trained.
-          </p>
         </section>
       </div>
     </main>

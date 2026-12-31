@@ -8,6 +8,7 @@ from .errors import MalformedReply, ModelMissing, ProviderError, ProviderTimeout
 
 # Loading a large model on a slow machine can take minutes before the first byte.
 STREAM_TIMEOUT = httpx.Timeout(600, connect=5)
+MISSING = "That model is not installed. Download it in Settings."
 
 
 def is_remote(model: dict) -> bool:
@@ -37,10 +38,12 @@ class OllamaProvider:
         except httpx.HTTPError as exc:
             raise Unreachable(f"Connection to Ollama failed: {type(exc).__name__}") from exc
 
-    async def _get(self, path: str) -> dict:
-        response = await self._send("GET", path, timeout=10)
+    async def _json(self, method: str, path: str, **kwargs) -> dict:
+        response = await self._send(method, path, timeout=10, **kwargs)
         try:
             await response.aread()
+            if response.status_code == 404 and path == "/api/show":
+                raise ModelMissing(MISSING)
             if response.status_code != 200:
                 raise ProviderError(f"Ollama returned HTTP {response.status_code}")
             data = response.json()
@@ -53,10 +56,13 @@ class OllamaProvider:
         return data
 
     async def version(self) -> str:
-        return str((await self._get("/api/version")).get("version", "unknown"))
+        return str((await self._json("GET", "/api/version")).get("version", "unknown"))
+
+    async def show(self, model: str) -> dict:
+        return await self._json("POST", "/api/show", json={"model": model})
 
     async def models(self) -> list[dict]:
-        found = (await self._get("/api/tags")).get("models")
+        found = (await self._json("GET", "/api/tags")).get("models")
         if not isinstance(found, list) or not all(
             isinstance(m, dict) and isinstance(m.get("name"), str) for m in found
         ):
@@ -76,7 +82,7 @@ class OllamaProvider:
         finally:
             await response.aclose()
         if response.status_code == 404 and path == "/api/chat":
-            raise ModelMissing("That model is not installed. Download it in Settings.")
+            raise ModelMissing(MISSING)
         raise ProviderError(f"Ollama: {detail}")
 
 

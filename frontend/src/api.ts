@@ -4,6 +4,7 @@ export type Health = {
 }
 export type Model = { name: string; size: number | null; remote: boolean }
 export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string }
+export type Builtin = { system: string; messages: { role: string; content: string }[] }
 type ChatEvent =
   | { type: 'token'; content: string; thinking: string }
   | { type: 'done'; tokens: number | null; seconds: number | null; reason: string | null }
@@ -84,8 +85,10 @@ async function stream<T extends { type: string }>(
 export const api = {
   health: async (): Promise<Health> => (await send('/health')).json(),
   models: async (): Promise<Model[]> => (await send('/api/models')).json(),
+  builtin: async (model: string): Promise<Builtin> =>
+    (await send(`/api/models/builtin?model=${encodeURIComponent(model)}`)).json(),
   chat: (
-    body: { model: string; messages: ChatMessage[]; temperature: number },
+    body: { model: string; messages: ChatMessage[]; temperature: number; builtin_prompt: boolean },
     signal: AbortSignal,
     onEvent: (event: ChatEvent) => void,
   ) => stream('/api/chat', body, signal, onEvent),

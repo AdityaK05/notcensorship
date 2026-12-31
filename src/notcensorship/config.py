@@ -2,6 +2,9 @@ import ipaddress
 import os
 from urllib.parse import urlsplit
 
+# Loopback only: the API has no authentication.
+HOST = "127.0.0.1"
+
 
 def ollama_url() -> str:
     url = os.environ.get("NOTCENSORSHIP_OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
