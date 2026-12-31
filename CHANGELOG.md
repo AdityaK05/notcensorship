@@ -2,6 +2,11 @@
 
 This project follows [Semantic Versioning](https://semver.org). While the version is 0.x, minor releases may change contracts.
 
+## 0.2.1 (2026-12-31)
+- Release files carry build provenance you can check with `gh attestation verify`.
+- The installer is now also tested as an all-users install.
+- No changes to the app itself.
+
 ## 0.2.0 (2026-12-31)
 - Windows desktop app with its own window, installed and removed by a setup program.
 - The model's built-in system prompt is now left out by default; Settings shows it and can turn it back on. Before, Ollama added it silently.

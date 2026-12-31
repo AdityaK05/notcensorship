@@ -27,6 +27,12 @@ It installs for your account without administrator rights (you can choose all us
 
 **Silent install:** `NotCensorship-Setup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES /CURRENTUSER`
 
+**Check a download** (optional, with the [GitHub CLI](https://cli.github.com)): this confirms the file was built by this repository's release workflow.
+
+```powershell
+gh attestation verify NotCensorship-Setup-<version>.exe -R AdityaK05/-Censored
+```
+
 A model needs at least as much free memory as its download size. `qwen2.5:0.5b` (0.4 GB) runs on a CPU. Model licenses differ, and some forbid commercial use.
 
 ## Content filtering
@@ -135,7 +141,7 @@ npm --prefix frontend run build
 
 Tests marked `real` need Ollama with a model, Microsoft Edge (or the browser named in `NOTCENSORSHIP_E2E_CHANNEL`) or the Windows desktop. A skipped test is not a passing test: say in the pull request what you ran.
 
-`tests/test_desktop.py` drives the desktop window from source. To test the installer too, point it at a built setup file; it installs, drives and uninstalls the app:
+`tests/test_desktop.py` drives the desktop window from source. To test the installer too, point it at a built setup file; it installs, drives and uninstalls the app, and from an elevated terminal also repeats this as an all-users install:
 
 ```powershell
 .\installer\build.ps1   # writes dist\NotCensorship-Setup-<version>.exe
@@ -148,7 +154,7 @@ The test opens a WebView2 debugging port while it runs. From an elevated termina
 ### Release
 
 1. Raise the version in `pyproject.toml` and `src/notcensorship/__init__.py`, and add a [CHANGELOG.md](CHANGELOG.md) entry.
-2. Push, wait for CI, then `gh release create vX.Y.Z`. The release workflow attaches the installer and the wheel.
+2. Push, wait for CI, then `gh release create vX.Y.Z`. The release workflow attaches the installer and the wheel, with build provenance.
 
 ### Contribution rules
 

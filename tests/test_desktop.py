@@ -1,7 +1,8 @@
 """The Windows desktop window, driven through WebView2's debugging port.
 
 Runs from source by default. Set NOTCENSORSHIP_INSTALLER to a built setup .exe to install it,
-test the installed program and uninstall it again.
+test the installed program and uninstall it again. An elevated terminal also tests an
+all-users install.
 """
 
 import ctypes
@@ -34,6 +35,10 @@ UNINSTALL_KEY = (
 )
 # WebView2 reads extra browser arguments from here, per program name.
 POLICY_KEY = r"Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+SETUP = os.environ.get("NOTCENSORSHIP_INSTALLER")
+MODES = ["CURRENTUSER"]
+if SETUP and ctypes.windll.shell32.IsUserAnAdmin():
+    MODES.append("ALLUSERS")
 
 
 def wait_for(condition, what: str, timeout: float = 90):
@@ -54,39 +59,39 @@ def port_free(port: int) -> bool:
     return True
 
 
-def installed() -> bool:
+def installed_to() -> Path | None:
     for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
         try:
-            winreg.CloseKey(winreg.OpenKey(hive, UNINSTALL_KEY))
-            return True
+            with winreg.OpenKey(hive, UNINSTALL_KEY) as key:
+                return Path(winreg.QueryValueEx(key, "InstallLocation")[0])
         except FileNotFoundError:
             pass
-    return False
+    return None
 
 
-@pytest.fixture(scope="module")
-def command(tmp_path_factory):
+@pytest.fixture(scope="module", params=MODES)
+def command(request):
     if not port_free(PORT):
         pytest.skip(f"Port {PORT} is in use; close {APP_NAME} first")
-    setup = os.environ.get("NOTCENSORSHIP_INSTALLER")
-    if not setup:
+    if not SETUP:
         pytest.importorskip("webview", reason="pip install -e .[desktop]")
         yield [sys.executable, "-m", "notcensorship.desktop"]
         return
-    if installed():
+    if installed_to():
         pytest.skip(f"{APP_NAME} is already installed here; not replacing it")
-    target = tmp_path_factory.mktemp("setup") / "app"
-    menu = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs"
-    shortcut = menu / f"{APP_NAME}.lnk"
-    subprocess.run([setup, *SILENT, "/CURRENTUSER", f"/DIR={target}"], check=True, timeout=900)
+    profile = "PROGRAMDATA" if request.param == "ALLUSERS" else "APPDATA"
+    shortcut = Path(os.environ[profile]) / f"Microsoft/Windows/Start Menu/Programs/{APP_NAME}.lnk"
+    subprocess.run([SETUP, *SILENT, f"/{request.param}"], check=True, timeout=900)
+    target = installed_to()
     try:
-        assert installed() and shortcut.is_file()
+        assert target and shortcut.is_file()
+        assert ("Program Files" in str(target)) == (request.param == "ALLUSERS")
         yield [str(target / "NotCensorship.exe")]
     finally:
         subprocess.run([str(target / "unins000.exe"), *SILENT], check=True, timeout=600)
         # The uninstaller hands over to a temporary copy of itself and returns early.
         wait_for(
-            lambda: not (target.exists() or shortcut.exists() or installed()),
+            lambda: not (target.exists() or shortcut.exists() or installed_to()),
             "the uninstall to remove everything",
         )
 
@@ -187,4 +192,9 @@ def use_the_app(command: list[str], env: dict, debug_port: int):
             expect(page.locator(".turn")).to_have_count(2)
         page.get_by_role("navigation").get_by_role("link", name="Settings").click()
         expect(page.get_by_label("Instructions (optional)")).to_have_value("Reply briefly.")
+        if model:
+            page.get_by_role("navigation").get_by_role("link", name="Chat").click()
+            page.once("dialog", lambda dialog: dialog.accept())
+            page.get_by_role("button", name="New chat").click()
+            expect(page.locator(".turn")).to_have_count(0)
     assert problems == []

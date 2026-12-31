@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "notcensorship"
-version = "0.2.0"
+version = "0.2.1"
 description = "A private desktop chat app for open models running locally in Ollama"
 readme = "README.md"
 license = "MIT"

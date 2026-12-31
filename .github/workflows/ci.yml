@@ -94,7 +94,8 @@ jobs:
           $env:NOTCENSORSHIP_INSTALLER = (Resolve-Path dist\NotCensorship-Setup-*.exe).Path
           python -m pytest tests/test_desktop.py -q -rs | Tee-Object -Variable result
           # A skipped test exits 0, which must not pass as a tested installer.
-          if (-not ($result -match '\b1 passed')) { exit 1 }
+          # The runner is elevated, so both a per-user and an all-users install are tested.
+          if (-not ($result -match '\b2 passed')) { exit 1 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer
